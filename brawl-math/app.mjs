@@ -17,11 +17,11 @@ const team3 = M.combination(30,3);
 const team5 = M.combination(30,5);
 const duel3 = M.permutation(30,3);
 const lessons = [
-  ['3v3','Your team','Choose three different Brawlers for your team. How many team combinations are possible?',team3,'Does switching two teammates change the team?','C(30,3) = (30 × 29 × 28) ÷ 3!'],
-  ['3v3','Both teams','Each team chooses three different Brawlers. Opponents may pick the same Brawler. How many matchups are possible for your side and the opposing side?',team3**2n,'After your team picks, how many Brawlers can the opposing team still choose from?','C(30,3) × C(30,3) = 4,060 × 4,060'],
-  ['5v5','Both teams','Each team chooses five different Brawlers. Opponents may pick the same Brawler. How many matchups are possible for your side and the opposing side?',team5**2n,'Count the choices for one five-player team first.','C(30,5) × C(30,5) = 142,506 × 142,506'],
-  ['3v3','Three different classes','Choose any three of the six classes, then one Brawler from each chosen class. How many different teams can you form?',M.combination(6,3)*125n,'How many sets of three classes can you choose? Each chosen class gives you five choices.','C(6,3) × 5 × 5 × 5 = 20 × 125'],
-  ['Duels','Both battle orders','Each player picks three different Brawlers and chooses their first, second and third fighters. Opponents may use the same Brawlers. How many pairs of battle orders are possible?',duel3**2n,'For one player, how many choices remain after the first and second picks?','P(30,3)² = (30 × 29 × 28)² = 24,360²'],
+  ['3v3','Your team',"How many teams of 3 can you pick from 30 different Brawlers?",team3,'Does switching two teammates change the team?','C(30,3) = (30 × 29 × 28) ÷ 3!'],
+  ['3v3','Both teams',"From 30 Brawlers, how many 3v3 matchups allow the same pick on opposite sides only?",team3**2n,'After your team picks, how many Brawlers can the opposing team still choose from?','C(30,3) × C(30,3) = 4,060 × 4,060'],
+  ['5v5','Both teams',"From 30 Brawlers, how many 5v5 matchups allow the same pick on opposite sides only?",team5**2n,'Count the choices for one five-player team first.','C(30,5) × C(30,5) = 142,506 × 142,506'],
+  ['3v3','Three different classes',"With 5 Brawlers in each of 6 classes, how many teams of 3 use three different classes?",M.combination(6,3)*125n,'How many sets of three classes can you choose? Each chosen class gives you five choices.','C(6,3) × 5 × 5 × 5 = 20 × 125'],
+  ['Duels','Both battle orders',"From 30 Brawlers, how many pairs of three-fighter orders allow matching picks on opposite sides only?",duel3**2n,'For one player, how many choices remain after the first and second picks?','P(30,3)² = (30 × 29 × 28)² = 24,360²'],
   ['Ranked','Reaching Diamond','You are 371 points short of Diamond. Each match is independent with a 50% chance of a win and a 50% chance of a loss. Can any finite number of matches guarantee promotion?',null,'Could you still lose every match in the number you propose?','For every finite number n, the probability of n straight losses is (1/2)ⁿ > 0. No finite number of matches guarantees promotion.']
 ];
 function lessonCards() {
@@ -76,7 +76,7 @@ function lessonPicker(container, question) {
   const distinctClasses = question === 3;
   const sides = [1,2,4].includes(question) ? ['Your side','Opposing side'] : ['Your team'];
   if (!lessonDrafts.has(question)) {
-    lessonDrafts.set(question, {teams: sides.map(() => []), side: 0, group: distinctClasses ? 0 : 1, saved: new Map()});
+    lessonDrafts.set(question, {teams: sides.map(() => []), side: 0, group: -1, saved: new Map()});
   }
   const draft = lessonDrafts.get(question);
   const picture = b => b.existing ? portrait(b.existing) : portrait(b,'original');
@@ -84,57 +84,71 @@ function lessonPicker(container, question) {
     const current = draft.teams[draft.side];
     const group = classNames[draft.group];
     const complete = draft.teams.every(team => team.length === size);
-    const key = draft.teams.map(ordered ? M.orderKey : M.teamKey).join('/');
-    const saved = draft.saved.has(key);
     const panels = sides.map((side,index) => {
       const team = draft.teams[index];
       const slots = Array.from({length:size},(_,slot) => {
         const b = lessonRoster[team[slot]];
         const position = ordered ? ['1st','2nd','3rd'][slot] : '';
-        if (!b) return `<span class="team">${position} ＋</span>`;
-        return `<span class="team">${position} ${b.name}
-          ${ordered && slot>0 ? `<button data-move="${index},${slot}" aria-label="Move ${b.name} earlier">←</button>` : ''}
-          <button data-cut="${index},${slot}" aria-label="Remove ${b.name} from ${side}">×</button></span>`;
+        if (!b) return `<span class="pick-slot empty" aria-label="Empty slot">${position || '＋'}</span>`;
+        return `<span class="pick-slot"><button data-cut="${index},${slot}" title="Remove ${b.name}" aria-label="Remove ${b.name} from ${side}">${picture(b)}<small>${position} ${b.name}</small></button>
+          ${ordered && slot>0 ? `<button class="shift" data-move="${index},${slot}" aria-label="Move ${b.name} earlier">←</button>` : ''}</span>`;
       }).join('');
-      return `<div><button data-side="${index}" aria-pressed="${draft.side===index}" class="${draft.side===index?'primary':''}">${side} · ${team.length}/${size}</button><div>${slots}</div></div>`;
+      return `<div><button data-side="${index}" aria-pressed="${draft.side===index}" class="${draft.side===index?'primary':''}">${side} · ${team.length}/${size}</button><div class="pick-slots">${slots}</div></div>`;
     }).join('');
-    const tabs = classNames.map((c,j) => `<button data-group="${j}" aria-pressed="${j===draft.group}">${c}</button>`).join('');
+    const tabs = ['All classes', ...classNames].map((c,j) => `<option value="${j-1}" ${j-1===draft.group?'selected':''}>${c}</option>`).join('');
     const cards = lessonRoster.map((b,id) => {
-      if (b.category !== group) return '';
+      if (group && b.category !== group) return '';
       const picked = current.includes(id);
-      const blocked = !picked && (current.length === size || (distinctClasses && current.some(n => lessonRoster[n].category === group)));
+      const blocked = !picked && (current.length === size || (distinctClasses && current.some(n => lessonRoster[n].category === b.category)));
       return `<button class="brawler" style="--color:${b.color}" data-player="${id}" aria-pressed="${picked}" ${blocked?'disabled':''}>${picture(b)}<strong>${b.name}</strong></button>`;
     }).join('');
     container.innerHTML = `<div class="${sides.length===2?'split':'row'}">${panels}</div>
-      <div class="modes" style="margin:12px 0" aria-label="Brawler class">${tabs}</div>
-      <div class="pool" style="margin:8px 0">${cards}</div>
-      <div class="row"><button data-save ${!complete || saved?'disabled':''}>${saved?'✓ Saved':'Save example'}</button>
+      <div class="toolbar"><strong role="status">${complete?'✓ Lineup saved':(sides.length===1?'Pick a Brawler':sides[draft.side]+' · Pick a Brawler')}</strong><select aria-label="Filter by class" data-filter>${tabs}</select></div>
+      <div class="pool pick-grid">${cards}</div>
+      <div class="row"><button data-clear>Clear picks</button>
       <details><summary>Saved (${draft.saved.size})</summary><ol>${Array.from(draft.saved.values(),v=>'<li>'+v+'</li>').join('')}</ol></details></div>`;
   }
+  container.onchange = event => {
+    if (!event.target.matches('[data-filter]')) return;
+    draft.group = Number(event.target.value);
+    renderPicker();
+    container.querySelector('[data-filter]').focus();
+  };
   container.onclick = event => {
     const button = event.target.closest('button');
     if (!button || button.disabled) return;
     const d = button.dataset;
     const team = draft.teams[draft.side];
     if ('side' in d) draft.side = Number(d.side);
-    else if ('group' in d) draft.group = Number(d.group);
     else if ('player' in d) {
       const id = Number(d.player);
       const slot = team.indexOf(id);
       if (slot >= 0) team.splice(slot,1);
-      else team.push(id);
+      else {
+        team.push(id);
+        const next = draft.teams.findIndex(t => t.length < size);
+        if (team.length === size && next >= 0) draft.side = next;
+        if (distinctClasses) draft.group = -1;
+      }
     } else if ('cut' in d || 'move' in d) {
       const [side,slot] = (d.cut ?? d.move).split(',').map(Number);
       const list = draft.teams[side];
-      if ('cut' in d) list.splice(slot,1);
+      if ('cut' in d) {list.splice(slot,1); draft.side = side;}
       else [list[slot-1],list[slot]] = [list[slot],list[slot-1]];
-    } else if ('save' in d) {
+    } else if ('clear' in d) {
+      draft.teams = sides.map(() => []);
+      draft.side = 0;
+      draft.group = -1;
+    } else return;
+    if (draft.teams.every(t => t.length === size)) {
       const key = draft.teams.map(ordered ? M.orderKey : M.teamKey).join('/');
       draft.saved.set(key,draft.teams.map(t => t.map(id=>lessonRoster[id].name).join(ordered?' → ':' + ')).join(' vs '));
-    } else return;
+    }
     const attr = Object.keys(d)[0];
+    const scroll = container.querySelector('.pick-grid').scrollTop;
     renderPicker();
-    (container.querySelector(`[data-${attr}="${d[attr]}"]:not(:disabled)`) || container.querySelector('[data-side].primary')).focus();
+    container.querySelector('.pick-grid').scrollTop = scroll;
+    (container.querySelector(`[data-${attr}="${d[attr]}"]:not(:disabled)`) || container.querySelector('[data-side].primary')).focus({preventScroll:true});
   };
   renderPicker();
 }
@@ -142,10 +156,12 @@ function showLesson(i) {
   const [mode,topic,question,result,hint,solution] = lessons[i];
   document.title = mode + ' · Brawl Math';
   app.innerHTML = `<a href="#">← Back to Brawl Math</a><h1 class="page-title">${mode} · ${topic}</h1>
-    <section class="panel"><small>Question ${i+1} of 6</small>
-    ${i<5?'<p>30 Brawlers · 6 classes · 5 per class</p>':''}
+    <style>
+.pick-slots{display:flex;gap:4px;margin:8px 0}.pick-slot{position:relative;display:grid;place-items:center;min-width:0;width:min(18%,78px);min-height:53px;border:1px solid #606c85;border-radius:8px;background:#151d32}.pick-slot.empty{border-style:dashed;color:#bcc6dc}.pick-slot button{width:100%;min-height:0;padding:2px;display:grid;border:0;background:transparent}.pick-slot img,.pick-slot svg{height:36px;width:100%;object-fit:contain}.pick-slot small{font-size:10px}.pick-slot button.shift{position:absolute;top:0;left:0;background:#293653;width:24px}.pick-grid{grid-template-columns:repeat(auto-fill,minmax(80px,1fr));max-height:32vh;overflow-y:auto;padding:4px;gap:6px;margin:8px 0}.pick-grid .brawler{padding:4px}.pick-grid .brawler img,.pick-grid .brawler svg{height:46px;object-fit:contain}.pick-grid strong{font-size:13px}#lessonPicker .toolbar{margin:8px 0}#lessonPicker .split{gap:8px}@media(max-width:800px){#lessonPicker .split{grid-template-columns:1fr 1fr}.pick-slot small{overflow-wrap:anywhere}.pick-slots{flex-wrap:wrap}.pick-slot{width:30%}}
+</style><section class="panel"><small>Question ${i+1} of 6</small>
+    
     <h2>${question}</h2>
-    ${i===5?rankedTree():'<div class="panel" id="lessonPicker"></div>'}<form id="lessonAnswer"><label>Your answer ${result===null?'<select required><option value="">Choose an answer</option><option>371 matches</option><option>742 matches</option><option>No finite guarantee</option></select>':'<input required inputmode="numeric" autocomplete="off">'}</label><button>Check answer</button></form>
+    ${i===5?rankedTree():'<div id="lessonPicker"></div>'}<form id="lessonAnswer"><label>Your answer ${result===null?'<select required><option value="">Choose an answer</option><option>371 matches</option><option>742 matches</option><option>No finite guarantee</option></select>':'<input required inputmode="numeric" autocomplete="off">'}</label><button>Check answer</button></form>
     <p id="lessonFeedback" role="status"></p><details><summary>Hint</summary><p>${hint}</p></details>
     <details><summary>Show solution</summary><p class="formula">${solution}${result===null?'':' = '+result.toLocaleString('en-US')}</p></details></section>
     <nav class="row">${i?'<a class="button" href="#q'+i+'">← Previous</a>':''}<a class="button" href="${i<5?'#q'+(i+2):'#'}">${i<5?'Next question →':'Return to Brawl Math'}</a></nav>`;
