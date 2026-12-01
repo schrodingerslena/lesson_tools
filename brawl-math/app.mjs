@@ -22,7 +22,7 @@ const lessons = [
   ['5v5','Both teams','Each team chooses five different Brawlers. Opponents may pick the same Brawler. How many matchups are possible for your side and the opposing side?',team5**2n,'Count the choices for one five-player team first.','C(30,5) × C(30,5) = 142,506 × 142,506'],
   ['3v3','Three different classes','Choose any three of the six classes, then one Brawler from each chosen class. How many different teams can you form?',M.combination(6,3)*125n,'How many sets of three classes can you choose? Each chosen class gives you five choices.','C(6,3) × 5 × 5 × 5 = 20 × 125'],
   ['Duels','Both battle orders','Each player picks three different Brawlers and chooses their first, second and third fighters. Opponents may use the same Brawlers. How many pairs of battle orders are possible?',duel3**2n,'For one player, how many choices remain after the first and second picks?','P(30,3)² = (30 × 29 × 28)² = 24,360²'],
-  ['Ranked','Reaching Diamond','You are 371 points short of Diamond. Each match is independent with a 50% chance of a win and a 50% chance of a loss. In the worst case, how many matches guarantee promotion?',null,'Could you still lose every match in the number you propose?','For every finite number n, the probability of n straight losses is (1/2)ⁿ > 0. No finite number of matches guarantees promotion.']
+  ['Ranked','Reaching Diamond','You are 371 points short of Diamond. Each match is independent with a 50% chance of a win and a 50% chance of a loss. Can any finite number of matches guarantee promotion?',null,'Could you still lose every match in the number you propose?','For every finite number n, the probability of n straight losses is (1/2)ⁿ > 0. No finite number of matches guarantees promotion.']
 ];
 function lessonCards() {
   return lessons.map(([mode,topic],i) => `<a class="button" href="#q${i+1}">${i+1}. ${mode} · ${topic}</a>`).join('');
@@ -42,7 +42,7 @@ function rankedTree() {
     const [x,y] = point(i);
     return `<g role="button" tabindex="0" aria-label="${path||'Start'}" data-ranked-path="${path}"><rect x="${x-30}" y="${y-18}" width="60" height="36"/><text x="${x}" y="${y+5}" text-anchor="middle">${path||'Start'}</text></g>`;
   }).join('');
-  return `<section class="panel"><h2>Explore the first three matches</h2><p>Each branch has probability ½. W = win · L = loss.</p><svg class="tree" viewBox="0 0 640 286" aria-label="Ranked match results">${branches}${nodes}</svg><p id="rankedReadout" role="status">Select a result to see its path probability.</p><button type="button" id="anotherLoss">Follow one more loss</button></section>`;
+  return `<section class="panel"><h2>First three matches</h2><p>Each branch has probability ½. W = win · L = loss.</p><svg class="tree" viewBox="0 0 640 286" aria-label="Ranked match results">${branches}${nodes}</svg><p id="rankedReadout" role="status">Choose a path.</p><button type="button" id="anotherLoss">Follow one more loss</button></section>`;
 }
 function bindRankedTree() {
   let selected = '';
@@ -61,6 +61,83 @@ function bindRankedTree() {
   });
   $('#anotherLoss').onclick = () => inspect(selected+'L');
 }
+const lessonDrafts = new Map();
+const classNames = Object.keys(classRoster);
+const lessonRoster = Object.entries(classRoster).flatMap(([category, players], group) =>
+  players.map(name => {
+    const existing = B.find(b => b.name === name);
+    return {name, category, existing, color: existing?.color || ['#57a9ed','#ae74ea','#54cba4','#e9914c','#ff737d','#e993c3'][group]};
+  })
+);
+
+function lessonPicker(container, question) {
+  const size = question === 2 ? 5 : 3;
+  const ordered = question === 4;
+  const distinctClasses = question === 3;
+  const sides = [1,2,4].includes(question) ? ['Your side','Opposing side'] : ['Your team'];
+  if (!lessonDrafts.has(question)) {
+    lessonDrafts.set(question, {teams: sides.map(() => []), side: 0, group: distinctClasses ? 0 : 1, saved: new Map()});
+  }
+  const draft = lessonDrafts.get(question);
+  const picture = b => b.existing ? portrait(b.existing) : portrait(b,'original');
+  function renderPicker() {
+    const current = draft.teams[draft.side];
+    const group = classNames[draft.group];
+    const complete = draft.teams.every(team => team.length === size);
+    const key = draft.teams.map(ordered ? M.orderKey : M.teamKey).join('/');
+    const saved = draft.saved.has(key);
+    const panels = sides.map((side,index) => {
+      const team = draft.teams[index];
+      const slots = Array.from({length:size},(_,slot) => {
+        const b = lessonRoster[team[slot]];
+        const position = ordered ? ['1st','2nd','3rd'][slot] : '';
+        if (!b) return `<span class="team">${position} ＋</span>`;
+        return `<span class="team">${position} ${b.name}
+          ${ordered && slot>0 ? `<button data-move="${index},${slot}" aria-label="Move ${b.name} earlier">←</button>` : ''}
+          <button data-cut="${index},${slot}" aria-label="Remove ${b.name} from ${side}">×</button></span>`;
+      }).join('');
+      return `<div><button data-side="${index}" aria-pressed="${draft.side===index}" class="${draft.side===index?'primary':''}">${side} · ${team.length}/${size}</button><div>${slots}</div></div>`;
+    }).join('');
+    const tabs = classNames.map((c,j) => `<button data-group="${j}" aria-pressed="${j===draft.group}">${c}</button>`).join('');
+    const cards = lessonRoster.map((b,id) => {
+      if (b.category !== group) return '';
+      const picked = current.includes(id);
+      const blocked = !picked && (current.length === size || (distinctClasses && current.some(n => lessonRoster[n].category === group)));
+      return `<button class="brawler" style="--color:${b.color}" data-player="${id}" aria-pressed="${picked}" ${blocked?'disabled':''}>${picture(b)}<strong>${b.name}</strong></button>`;
+    }).join('');
+    container.innerHTML = `<div class="${sides.length===2?'split':'row'}">${panels}</div>
+      <div class="modes" style="margin:12px 0" aria-label="Brawler class">${tabs}</div>
+      <div class="pool" style="margin:8px 0">${cards}</div>
+      <div class="row"><button data-save ${!complete || saved?'disabled':''}>${saved?'✓ Saved':'Save example'}</button>
+      <details><summary>Saved (${draft.saved.size})</summary><ol>${Array.from(draft.saved.values(),v=>'<li>'+v+'</li>').join('')}</ol></details></div>`;
+  }
+  container.onclick = event => {
+    const button = event.target.closest('button');
+    if (!button || button.disabled) return;
+    const d = button.dataset;
+    const team = draft.teams[draft.side];
+    if ('side' in d) draft.side = Number(d.side);
+    else if ('group' in d) draft.group = Number(d.group);
+    else if ('player' in d) {
+      const id = Number(d.player);
+      const slot = team.indexOf(id);
+      if (slot >= 0) team.splice(slot,1);
+      else team.push(id);
+    } else if ('cut' in d || 'move' in d) {
+      const [side,slot] = (d.cut ?? d.move).split(',').map(Number);
+      const list = draft.teams[side];
+      if ('cut' in d) list.splice(slot,1);
+      else [list[slot-1],list[slot]] = [list[slot],list[slot-1]];
+    } else if ('save' in d) {
+      const key = draft.teams.map(ordered ? M.orderKey : M.teamKey).join('/');
+      draft.saved.set(key,draft.teams.map(t => t.map(id=>lessonRoster[id].name).join(ordered?' → ':' + ')).join(' vs '));
+    } else return;
+    const attr = Object.keys(d)[0];
+    renderPicker();
+    (container.querySelector(`[data-${attr}="${d[attr]}"]:not(:disabled)`) || container.querySelector('[data-side].primary')).focus();
+  };
+  renderPicker();
+}
 function showLesson(i) {
   const [mode,topic,question,result,hint,solution] = lessons[i];
   document.title = mode + ' · Brawl Math';
@@ -68,12 +145,12 @@ function showLesson(i) {
     <section class="panel"><small>Question ${i+1} of 6</small>
     ${i<5?'<p>30 Brawlers · 6 classes · 5 per class</p>':''}
     <h2>${question}</h2>
-    ${i===5?rankedTree():''}<form id="lessonAnswer"><label>Your answer ${result===null?'<select required><option value="">Choose an answer</option><option>371 matches</option><option>742 matches</option><option>No finite guarantee</option></select>':'<input required inputmode="numeric" autocomplete="off">'}</label><button>Check answer</button></form>
+    ${i===5?rankedTree():'<div class="panel" id="lessonPicker"></div>'}<form id="lessonAnswer"><label>Your answer ${result===null?'<select required><option value="">Choose an answer</option><option>371 matches</option><option>742 matches</option><option>No finite guarantee</option></select>':'<input required inputmode="numeric" autocomplete="off">'}</label><button>Check answer</button></form>
     <p id="lessonFeedback" role="status"></p><details><summary>Hint</summary><p>${hint}</p></details>
     <details><summary>Show solution</summary><p class="formula">${solution}${result===null?'':' = '+result.toLocaleString('en-US')}</p></details></section>
-    ${i<5?'<details class="panel"><summary>View all 30 Brawlers by class</summary>'+Object.entries(classRoster).map(([c,players])=>'<p><strong>'+c+'</strong> · '+players.join(', ')+'</p>').join('')+'</details>':''}
     <nav class="row">${i?'<a class="button" href="#q'+i+'">← Previous</a>':''}<a class="button" href="${i<5?'#q'+(i+2):'#'}">${i<5?'Next question →':'Return to Brawl Math'}</a></nav>`;
   if (i === 5) bindRankedTree();
+  else lessonPicker($('#lessonPicker'),i);
   $('#lessonAnswer').onsubmit = event => {
     event.preventDefault();
     const raw = event.currentTarget.elements[0].value.trim();
@@ -83,7 +160,7 @@ function showLesson(i) {
     $('#lessonFeedback').textContent = correct ? 'Correct!' : 'Try again, or open the hint.';
   };
 }
-function lobby(){app.innerHTML=`<section class="hero"><div><div class="eyebrow">THE PERMUTATION, COMBINATION & PROBABILITY LAB</div><h1>Brawl Math</h1><p>Explore six questions about team selection, battle orders and probability.</p><a class="button primary" href="#q1">Start question 1 →</a></div><div class="hero-art" aria-hidden="true">${[0,4,3].map(i=>`<div class="mini">${portrait(B[i])}<strong>${B[i].name}</strong></div>`).join('')}</div></section><section class="panel"><h2>Class questions</h2><nav class="row">${lessonCards()}</nav></section><details><summary>Explore the practice arenas</summary><div class="section-title"><h2>Choose your arena</h2><span class="eyebrow">5 MODULES · EXPLORE FIRST</span></div><section class="grid">${modules.map(([id,icon,name,tag,desc,accent,tint])=>`<a class="module" href="#${id}" style="--accent:${accent};--tint:${tint}"><span class="icon" aria-hidden="true">${icon}</span><div class="tag">${tag}</div><h3>${name}</h3><p>${desc}</p></a>`).join('')}</section><section class="feature"><div><div class="eyebrow">THE BIG QUESTION</div><h2>Same Brawlers. Different possibilities.</h2><p>What changes when you swap two Brawlers?</p></div><a class="button" href="#compare">Compare both modes →</a></section></details>`;}
+function lobby(){app.innerHTML=`<section class="hero"><div><div class="eyebrow">Permutation · Combination · Probability</div><h1>Brawl Math</h1><a class="button primary" href="#q1">Start question 1 →</a></div><div class="hero-art" aria-hidden="true">${[0,4,3].map(i=>`<div class="mini">${portrait(B[i])}<strong>${B[i].name}</strong></div>`).join('')}</div></section><section class="panel"><h2>Class questions</h2><nav class="row">${lessonCards()}</nav></section><details><summary>Explore the practice arenas</summary><div class="section-title"><h2>Choose your arena</h2><span class="eyebrow">5 MODULES · EXPLORE FIRST</span></div><section class="grid">${modules.map(([id,icon,name,tag,desc,accent,tint])=>`<a class="module" href="#${id}" style="--accent:${accent};--tint:${tint}"><span class="icon" aria-hidden="true">${icon}</span><div class="tag">${tag}</div><h3>${name}</h3><p>${desc}</p></a>`).join('')}</section><section class="feature"><div><div class="eyebrow">THE BIG QUESTION</div><h2>Same Brawlers. Different possibilities.</h2><p>What changes when you swap two Brawlers?</p></div><a class="button" href="#compare">Compare both modes →</a></section></details>`;}
 function render(){document.title=(state.page?state.page[0].toUpperCase()+state.page.slice(1)+' · ':'')+'Brawl Math';document.body.classList.toggle('no-animation',!state.animations);if(/^q[1-6]$/.test(state.page)){showLesson(Number(state.page[1])-1);return;}if(!state.page){lobby();return;}const title=modules.find(m=>m[0]===state.page)?.[2]||'Permutation vs Combination';app.innerHTML=`<a href="#">← Back to Brawl Math</a><h1 class="page-title">${title}</h1><div class="toolbar"><div class="modes" aria-label="Learning mode">${['explore','challenge','teacher'].map(m=>`<button data-mode="${m}" aria-pressed="${state.mode===m}">${m[0].toUpperCase()+m.slice(1)} Mode</button>`).join('')}</div><div class="row">${btn('reset','Reset activity')}${btn('fullscreen','⛶ Full screen')}</div></div>${state.mode==='teacher'?teacher():''}<div id="content"></div>${state.mode==='challenge'?challenge():''}<div id="message" role="status" aria-live="polite"></div>`;$('#content').innerHTML=['team','duel','compare'].includes(state.page)?builder():state.page==='draft'?draft():state.page==='showdown'?showdown():knockoutView();bind();}
 function teacher(){return `<section class="panel teacher"><h2>Teacher controls</h2><div class="row">${['team','duel','compare','draft'].includes(state.page)?`<label>Available Brawlers <input id="poolSize" type="number" min="3" max="12" value="${state.n}"></label>`:''}<label>Question difficulty<select id="difficulty"><option value="standard" ${state.difficulty==='standard'?'selected':''}>Standard</option><option value="stretch" ${state.difficulty==='stretch'?'selected':''}>Stretch</option></select></label><label>Formulas<input id="formulaToggle" type="checkbox" ${state.reveal?'checked':''}></label><label>Answers<input id="answerToggle" type="checkbox" ${state.answers?'checked':''}></label><label>Animations<input id="animationToggle" type="checkbox" ${state.animations?'checked':''}></label></div></section>`;}
 function pool(banned=[],required=[]){return `<div class="pool" aria-label="Brawler selection">${B.slice(0,state.n).map(b=>`<button class="brawler ${banned.includes(b.id)?'banned':''}" style="--color:${b.color}" data-pick="${b.id}" aria-pressed="${state.selected.includes(b.id)}" ${banned.includes(b.id)?'disabled':''}>${portrait(b)}<strong>${b.name}</strong><small>${b.category}</small>${banned.includes(b.id)?'<span class="flag">BANNED</span>':required.includes(b.id)?'<span class="flag">REQUIRED</span>':''}</button>`).join('')}</div>`;}
