@@ -27,6 +27,40 @@ const lessons = [
 function lessonCards() {
   return lessons.map(([mode,topic],i) => `<a class="button" href="#q${i+1}">${i+1}. ${mode} · ${topic}</a>`).join('');
 }
+function rankedTree() {
+  const paths = ['', 'W','L','WW','WL','LW','LL','WWW','WWL','WLW','WLL','LWW','LWL','LLW','LLL'];
+  const point = i => {
+    const level = Math.floor(Math.log2(i+1));
+    return [(i+1-2**level+0.5)*640/2**level, 24+level*78];
+  };
+  const branches = paths.slice(1).map((path,j) => {
+    const [x,y] = point(j+1);
+    const [a,b] = point(Math.floor(j/2));
+    return `<line x1="${a}" y1="${b}" x2="${x}" y2="${y}"/>`;
+  }).join('');
+  const nodes = paths.map((path,i) => {
+    const [x,y] = point(i);
+    return `<g role="button" tabindex="0" aria-label="${path||'Start'}" data-ranked-path="${path}"><rect x="${x-30}" y="${y-18}" width="60" height="36"/><text x="${x}" y="${y+5}" text-anchor="middle">${path||'Start'}</text></g>`;
+  }).join('');
+  return `<section class="panel"><h2>Explore the first three matches</h2><p>Each branch has probability ½. W = win · L = loss.</p><svg class="tree" viewBox="0 0 640 286" aria-label="Ranked match results">${branches}${nodes}</svg><p id="rankedReadout" role="status">Select a result to see its path probability.</p><button type="button" id="anotherLoss">Follow one more loss</button></section>`;
+}
+function bindRankedTree() {
+  let selected = '';
+  function inspect(path) {
+    selected = path;
+    document.querySelectorAll('[data-ranked-path]').forEach(node => node.classList.toggle('active',node.dataset.rankedPath === path));
+    const chance = path.length <= 12 ? '1/' + (2 ** path.length) : '(½)^' + path.length;
+    const label = path.length > 12 ? path.slice(0,12)+'… ('+path.length+' matches)' : path;
+    $('#rankedReadout').textContent = path ? label + ' · Path probability ' + chance + '. ' + (path.includes('W') ? '' : 'Still below Diamond after these losses.') : 'Start · 371 points short of Diamond.';
+  }
+  document.querySelectorAll('[data-ranked-path]').forEach(node => {
+    node.onclick = () => inspect(node.dataset.rankedPath);
+    node.onkeydown = event => {
+      if (['Enter',' '].includes(event.key)) { event.preventDefault(); node.onclick(); }
+    };
+  });
+  $('#anotherLoss').onclick = () => inspect(selected+'L');
+}
 function showLesson(i) {
   const [mode,topic,question,result,hint,solution] = lessons[i];
   document.title = mode + ' · Brawl Math';
@@ -34,11 +68,12 @@ function showLesson(i) {
     <section class="panel"><small>Question ${i+1} of 6</small>
     ${i<5?'<p>30 Brawlers · 6 classes · 5 per class</p>':''}
     <h2>${question}</h2>
-    <form id="lessonAnswer"><label>Your answer ${result===null?'<select required><option value="">Choose an answer</option><option>371 matches</option><option>742 matches</option><option>No finite guarantee</option></select>':'<input required inputmode="numeric" autocomplete="off">'}</label><button>Check answer</button></form>
+    ${i===5?rankedTree():''}<form id="lessonAnswer"><label>Your answer ${result===null?'<select required><option value="">Choose an answer</option><option>371 matches</option><option>742 matches</option><option>No finite guarantee</option></select>':'<input required inputmode="numeric" autocomplete="off">'}</label><button>Check answer</button></form>
     <p id="lessonFeedback" role="status"></p><details><summary>Hint</summary><p>${hint}</p></details>
     <details><summary>Show solution</summary><p class="formula">${solution}${result===null?'':' = '+result.toLocaleString('en-US')}</p></details></section>
     ${i<5?'<details class="panel"><summary>View all 30 Brawlers by class</summary>'+Object.entries(classRoster).map(([c,players])=>'<p><strong>'+c+'</strong> · '+players.join(', ')+'</p>').join('')+'</details>':''}
     <nav class="row">${i?'<a class="button" href="#q'+i+'">← Previous</a>':''}<a class="button" href="${i<5?'#q'+(i+2):'#'}">${i<5?'Next question →':'Return to Brawl Math'}</a></nav>`;
+  if (i === 5) bindRankedTree();
   $('#lessonAnswer').onsubmit = event => {
     event.preventDefault();
     const raw = event.currentTarget.elements[0].value.trim();
