@@ -66,7 +66,7 @@ const classNames = Object.keys(classRoster);
 const lessonRoster = Object.entries(classRoster).flatMap(([category, players], group) =>
   players.map(name => {
     const existing = B.find(b => b.name === name);
-    return {name, category, existing, color: existing?.color || ['#57a9ed','#ae74ea','#54cba4','#e9914c','#ff737d','#e993c3'][group]};
+    return {name, category, color: existing?.color || ['#57a9ed','#ae74ea','#54cba4','#e9914c','#ff737d','#e993c3'][group]};
   })
 );
 
@@ -79,7 +79,6 @@ function lessonPicker(container, question) {
     lessonDrafts.set(question, {teams: sides.map(() => []), side: 0, group: -1, saved: new Map()});
   }
   const draft = lessonDrafts.get(question);
-  const picture = b => b.existing ? portrait(b.existing) : portrait(b,'original');
   function renderPicker() {
     const current = draft.teams[draft.side];
     const group = classNames[draft.group];
@@ -90,7 +89,7 @@ function lessonPicker(container, question) {
         const b = lessonRoster[team[slot]];
         const position = ordered ? ['1st','2nd','3rd'][slot] : '';
         if (!b) return `<span class="pick-slot empty" aria-label="Empty slot">${position || '＋'}</span>`;
-        return `<span class="pick-slot"><button data-cut="${index},${slot}" title="Remove ${b.name}" aria-label="Remove ${b.name} from ${side}">${picture(b)}<small>${position} ${b.name}</small></button>
+        return `<span class="pick-slot"><button data-cut="${index},${slot}" title="Remove ${b.name}" aria-label="Remove ${b.name} from ${side}">${portrait(b)}<small>${position} ${b.name}</small></button>
           ${ordered && slot>0 ? `<button class="shift" data-move="${index},${slot}" aria-label="Move ${b.name} earlier">←</button>` : ''}</span>`;
       }).join('');
       return `<div><button data-side="${index}" aria-pressed="${draft.side===index}" class="${draft.side===index?'primary':''}">${side} · ${team.length}/${size}</button><div class="pick-slots">${slots}</div></div>`;
@@ -100,7 +99,7 @@ function lessonPicker(container, question) {
       if (group && b.category !== group) return '';
       const picked = current.includes(id);
       const blocked = !picked && (current.length === size || (distinctClasses && current.some(n => lessonRoster[n].category === b.category)));
-      return `<button class="brawler" style="--color:${b.color}" data-player="${id}" aria-pressed="${picked}" ${blocked?'disabled':''}>${picture(b)}<strong>${b.name}</strong></button>`;
+      return `<button class="brawler" style="--color:${b.color}" data-player="${id}" aria-pressed="${picked}" ${blocked?'disabled':''}>${portrait(b)}<strong>${b.name}</strong></button>`;
     }).join('');
     container.innerHTML = `<div class="${sides.length===2?'split':'row'}">${panels}</div>
       <div class="toolbar"><strong role="status">${complete?'✓ Lineup saved':(sides.length===1?'Pick a Brawler':sides[draft.side]+' · Pick a Brawler')}</strong><select aria-label="Filter by class" data-filter>${tabs}</select></div>

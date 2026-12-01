@@ -1,4 +1,5 @@
 import {Window} from 'happy-dom';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const w=new Window({url:'http://localhost/brawl-math/'});
 w.document.body.innerHTML='<main id="app"></main>';
@@ -8,6 +9,27 @@ const $=s=>w.document.querySelector(s),click=s=>{assert.ok($(s),s);$(s).dispatch
 function change(s,v){$(s).value=v;$(s).dispatchEvent(new w.Event('change'));}
 async function nav(page){w.location.hash=page;await new Promise(r=>setTimeout(r,15));}
 assert.ok(text().includes('Choose your arena'));
+
+await nav('q1');
+const cards = [...w.document.querySelectorAll('[data-player]')];
+assert.equal(cards.length, 30);
+const portraitFiles = new Set();
+for (const card of cards) {
+  const name = card.querySelector('strong').textContent;
+  const image = card.querySelector('img');
+  assert.equal(image?.alt, name, name);
+  const path = image.getAttribute('src');
+  const png = readFileSync(new URL('../brawl-math/' + path, import.meta.url));
+  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', name);
+  portraitFiles.add(path);
+  click(`[data-player="${card.dataset.player}"]`);
+  const picked = $('[data-cut] img');
+  assert.equal(picked?.alt, name);
+  assert.equal(picked.getAttribute('src'), path);
+  click('[data-cut]');
+}
+assert.equal(portraitFiles.size, cards.length);
+
 await nav('compare');for(let i=0;i<3;i++)click(`[data-pick="${i}"]`);click('#save');assert.ok(text().includes('1 unique teams'));assert.ok(text().includes('1 unique battle orders'));click('[data-left="0"]');click('#save');assert.ok(text().includes('1 unique teams'));assert.ok(text().includes('2 unique battle orders'));click('#allOrders');assert.equal(w.document.querySelectorAll('[data-arrange]').length,6);click('#reveal');assert.ok(text().includes('120 = 20 × 6'));
 for(const page of ['team','duel','draft','showdown','knockout']){await nav(page);click('[data-mode="challenge"]');click('#hint');assert.equal($('#hintText').hidden,false);click('#solution');assert.equal($('#solutionText').hidden,false);click('#nextQuestion');click('[data-mode="teacher"]');click('#formulaToggle');assert.ok($('#reveal').textContent.includes('Hide'));assert.ok($('a[href="#"]'));}
 await nav('draft');change('#rule','ban');change('#banCount','2');assert.equal(w.document.querySelectorAll('.brawler:disabled').length,2);change('#rule','category');change('[data-category="Tank"]','0');assert.ok(text().includes('Choose 2 Brawlers'));change('#rule','position');change('#position','last');click('#reveal');assert.ok(text().includes('last'));

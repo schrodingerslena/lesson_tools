@@ -8,7 +8,7 @@ Static English-language classroom tools for Hong Kong secondary mathematics:
 
 ## Brawl Math
 
-Five modules share 12 configurable Brawler placeholders, with original inline SVG portraits and simplified classroom categories. Portrait sources and display configuration are documented in [ASSET_LICENSES.md](ASSET_LICENSES.md).
+The class questions use 30 Brawlers across six teaching categories. The five practice modules use a smaller pool of 12. Both display locally bundled Supercell Fan Kit portraits on cards and team slots. Portrait sources and display configuration are documented in [ASSET_LICENSES.md](ASSET_LICENSES.md).
 
 - **Team Builder:** choose 3, rearrange, save unique teams and detect duplicates. Defaults to 6 available Brawlers.
 - **Duel Arena:** ordered slots, click selection, mouse drag swaps and keyboard/touch swap buttons. Explore the six orders of one team.
@@ -24,7 +24,8 @@ Each module offers Explore, Challenge and Teacher modes. Challenges accept equiv
 - `brawl-math/index.html` — shared page shell; module navigation uses URL hashes for GitHub Pages compatibility.
 - `brawl-math/style.css` — responsive lobby, modules, accessible controls and reduced-motion styles.
 - `brawl-math/app.mjs` — activities, questions, teacher controls and simulations.
-- `brawl-math/brawlers.mjs` — classroom categories, character data and original SVG placeholders.
+- `brawl-math/brawlers.mjs` — practice roster and shared portrait renderer.
+- `brawl-math/portraits/` — unmodified Fan Kit PNGs.
 - `brawl-math/math.mjs` — BigInt counting, reduced fractions, restrictions, sampling and probability functions.
 - `tests/brawl-math.test.mjs` — automated mathematical verification.
 
