@@ -70,15 +70,33 @@ const lessonRoster = Object.entries(classRoster).flatMap(([category, players], g
   })
 );
 
-function lessonPicker(container, question) {
+const fullRosterQuestions = new Set();
+
+function warmupPattern(question, n, r) {
+  if (question === 3) return '2 × 2 × 2 = 8 teams. With all 30, choose three classes first, then pick one of five from each.';
+  const factors = Array.from({length:r}, (_,i) => n-i).join(' × ');
+  if (question === 4) return `${factors} = ${M.permutation(n,r)} orders for one side. With 30, start at 30 and count each side independently.`;
+  const count = M.combination(n,r);
+  const next = question === 0 ? 'With 30, start the product at 30.' : 'With 30, count one team first. Multiply by the choices for the other side.';
+  return `(${factors}) ÷ ${r}! = ${count} teams. Each team appears in ${r}! orders. ${next}`;
+}
+
+function lessonPicker(container, question, practice) {
   const size = question === 2 ? 5 : 3;
   const ordered = question === 4;
   const distinctClasses = question === 3;
-  const sides = [1,2,4].includes(question) ? ['Your side','Opposing side'] : ['Your team'];
-  if (!lessonDrafts.has(question)) {
-    lessonDrafts.set(question, {teams: sides.map(() => []), side: 0, group: -1, saved: new Map()});
+  const sides = !practice && [1,2,4].includes(question) ? ['Your side','Opposing side'] : ['Your team'];
+  const poolSize = practice ? (size === 5 ? 10 : 6) : 30;
+  const players = lessonRoster.map((b,id) => ({b,id})).filter(({id}) => {
+    if (!practice) return true;
+    if (distinctClasses) return id < 15 && id % 5 < 2;
+    return (id % 5) * 6 + Math.floor(id / 5) < poolSize;
+  });
+  const key = `${question}-${poolSize}`;
+  if (!lessonDrafts.has(key)) {
+    lessonDrafts.set(key, {teams: sides.map(() => []), side: 0, group: -1, saved: new Map()});
   }
-  const draft = lessonDrafts.get(question);
+  const draft = lessonDrafts.get(key);
   function renderPicker() {
     const current = draft.teams[draft.side];
     const group = classNames[draft.group];
@@ -95,14 +113,14 @@ function lessonPicker(container, question) {
       return `<div><button data-side="${index}" aria-pressed="${draft.side===index}" class="${draft.side===index?'primary':''}">${side} · ${team.length}/${size}</button><div class="pick-slots">${slots}</div></div>`;
     }).join('');
     const tabs = ['All classes', ...classNames].map((c,j) => `<option value="${j-1}" ${j-1===draft.group?'selected':''}>${c}</option>`).join('');
-    const cards = lessonRoster.map((b,id) => {
+    const cards = players.map(({b,id}) => {
       if (group && b.category !== group) return '';
       const picked = current.includes(id);
       const blocked = !picked && (current.length === size || (distinctClasses && current.some(n => lessonRoster[n].category === b.category)));
-      return `<button class="brawler" style="--color:${b.color}" data-player="${id}" aria-pressed="${picked}" ${blocked?'disabled':''}>${portrait(b)}<strong>${b.name}</strong></button>`;
+      return `<button class="brawler" style="--color:${b.color}" data-player="${id}" aria-pressed="${picked}" ${blocked?'disabled':''}>${portrait(b)}<strong>${b.name}</strong>${distinctClasses ? `<small>${b.category}</small>` : ''}</button>`;
     }).join('');
     container.innerHTML = `<div class="${sides.length===2?'split':'row'}">${panels}</div>
-      <div class="toolbar"><strong role="status">${complete?'✓ Lineup saved':(sides.length===1?'Pick a Brawler':sides[draft.side]+' · Pick a Brawler')}</strong><select aria-label="Filter by class" data-filter>${tabs}</select></div>
+      <div class="toolbar"><strong role="status">${complete?'✓ Lineup saved':(sides.length===1?'Pick a Brawler':sides[draft.side]+' · Pick a Brawler')}</strong>${practice ? '' : `<select aria-label="Filter by class" data-filter>${tabs}</select>`}</div>
       <div class="pool pick-grid">${cards}</div>
       <div class="row"><button data-clear>Clear picks</button>
       <details><summary>Saved (${draft.saved.size})</summary><ol>${Array.from(draft.saved.values(),v=>'<li>'+v+'</li>').join('')}</ol></details></div>`;
@@ -152,6 +170,9 @@ function lessonPicker(container, question) {
   renderPicker();
 }
 function showLesson(i) {
+  const practice = i < 5 && !fullRosterQuestions.has(i);
+  const warmSize = i === 2 ? 10 : 6;
+  const pickSize = i === 2 ? 5 : 3;
   const [mode,topic,question,result,hint,solution] = lessons[i];
   document.title = mode + ' · Brawl Math';
   app.innerHTML = `<a href="#">← Back to Brawl Math</a><h1 class="page-title">${mode} · ${topic}</h1>
@@ -159,13 +180,30 @@ function showLesson(i) {
 .pick-slots{display:flex;gap:4px;margin:8px 0}.pick-slot{position:relative;display:grid;place-items:center;min-width:0;width:min(18%,78px);min-height:53px;border:1px solid #606c85;border-radius:8px;background:#151d32}.pick-slot.empty{border-style:dashed;color:#bcc6dc}.pick-slot button{width:100%;min-height:0;padding:2px;display:grid;border:0;background:transparent}.pick-slot img,.pick-slot svg{height:36px;width:100%;object-fit:contain}.pick-slot small{font-size:10px}.pick-slot button.shift{position:absolute;top:0;left:0;background:#293653;width:24px}.pick-grid{grid-template-columns:repeat(auto-fill,minmax(80px,1fr));max-height:32vh;overflow-y:auto;padding:4px;gap:6px;margin:8px 0}.pick-grid .brawler{padding:4px}.pick-grid .brawler img,.pick-grid .brawler svg{height:46px;object-fit:contain}.pick-grid strong{font-size:13px}#lessonPicker .toolbar{margin:8px 0}#lessonPicker .split{gap:8px}@media(max-width:800px){#lessonPicker .split{grid-template-columns:1fr 1fr}.pick-slot small{overflow-wrap:anywhere}.pick-slots{flex-wrap:wrap}.pick-slot{width:30%}}
 </style><section class="panel"><small>Question ${i+1} of 6</small>
     
-    <h2>${question}</h2>
-    ${i===5?rankedTree():'<div id="lessonPicker"></div>'}<form id="lessonAnswer"><label>Your answer ${result===null?'<select required><option value="">Choose an answer</option><option>371 matches</option><option>742 matches</option><option>No finite guarantee</option></select>':'<input required inputmode="numeric" autocomplete="off">'}</label><button>Check answer</button></form>
+    ${i < 5 ? `<div class="row" aria-label="Question stage">${[true,false].map(small =>
+      `<button data-practice="${small}" aria-pressed="${practice===small}" class="${practice===small?'primary':''}">${small?'Warm-up · '+warmSize+' Brawlers':'Final · 30 Brawlers'}</button>`).join('')}</div>` : ''}
+    <h2>${practice ? (i===3 ? 'Pick one Brawler from each of three classes.' : i===4 ? 'Pick a battle order of 3 from 6 Brawlers.' : `Pick a team of ${pickSize} from ${warmSize} Brawlers.`) : question}</h2>
+    ${i===5?rankedTree():'<div id="lessonPicker"></div>'}${practice ? `<details><summary>See the counting pattern</summary><p>${warmupPattern(i,warmSize,pickSize)}</p></details><button class="primary" data-final>Try the 30-Brawler question →</button>` : `<form id="lessonAnswer"><label>Your answer ${result===null?'<select required><option value="">Choose an answer</option><option>371 matches</option><option>742 matches</option><option>No finite guarantee</option></select>':'<input required inputmode="numeric" autocomplete="off">'}</label><button>Check answer</button></form>
     <p id="lessonFeedback" role="status"></p><details><summary>Hint</summary><p>${hint}</p></details>
-    <details><summary>Show solution</summary><p class="formula">${solution}${result===null?'':' = '+result.toLocaleString('en-US')}</p></details></section>
+    <details><summary>Show solution</summary><p class="formula">${solution}${result===null?'':' = '+result.toLocaleString('en-US')}</p></details>`}</section>
     <nav class="row">${i?'<a class="button" href="#q'+i+'">← Previous</a>':''}<a class="button" href="${i<5?'#q'+(i+2):'#'}">${i<5?'Next question →':'Return to Brawl Math'}</a></nav>`;
   if (i === 5) bindRankedTree();
-  else lessonPicker($('#lessonPicker'),i);
+  else {
+    lessonPicker($('#lessonPicker'),i,practice);
+    function switchStage(small) {
+      if (small) fullRosterQuestions.delete(i);
+      else fullRosterQuestions.add(i);
+      showLesson(i);
+      document.querySelector('[data-practice][aria-pressed="true"]').focus();
+    }
+    document.querySelectorAll('[data-practice]').forEach(button => {
+      button.onclick = () => switchStage(button.dataset.practice === 'true');
+    });
+    if (practice) {
+      $('[data-final]').onclick = () => switchStage(false);
+      return;
+    }
+  }
   $('#lessonAnswer').onsubmit = event => {
     event.preventDefault();
     const raw = event.currentTarget.elements[0].value.trim();

@@ -10,6 +10,19 @@ function change(s,v){$(s).value=v;$(s).dispatchEvent(new w.Event('change'));}
 async function nav(page){w.location.hash=page;await new Promise(r=>setTimeout(r,15));}
 assert.ok(text().includes('Choose your arena'));
 
+for (let q = 1; q <= 5; q++) {
+  await nav('q'+q);
+  assert.equal(w.document.querySelectorAll('[data-player]').length, q === 3 ? 10 : 6);
+  assert.equal(w.document.querySelectorAll('[data-side]').length, 1);
+  click('[data-player]');
+  click('[data-final]');
+  assert.equal(w.document.querySelectorAll('[data-player]').length, 30);
+  assert.equal(w.document.querySelectorAll('[data-cut]').length, 0);
+  assert.ok($('#lessonAnswer'));
+  click('[data-practice="true"]');
+  assert.equal(w.document.querySelectorAll('[data-cut]').length, 1);
+  click('[data-final]');
+}
 await nav('q1');
 const cards = [...w.document.querySelectorAll('[data-player]')];
 assert.equal(cards.length, 30);

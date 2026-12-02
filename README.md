@@ -8,7 +8,7 @@ Static English-language classroom tools for Hong Kong secondary mathematics:
 
 ## Brawl Math
 
-The class questions use 30 Brawlers across six teaching categories. The five practice modules use a smaller pool of 12. Both display locally bundled Supercell Fan Kit portraits on cards and team slots. Portrait sources and display configuration are documented in [ASSET_LICENSES.md](ASSET_LICENSES.md).
+Questions 1–5 start with a one-side warm-up (pick 3 of 6 or 5 of 10). Open the counting pattern or jump directly to the 30-Brawler question. Each stage keeps its own picks during the session. The final class questions use 30 Brawlers across six teaching categories. The five practice modules use a smaller pool of 12. Both display locally bundled Supercell Fan Kit portraits on cards and team slots. Portrait sources and display configuration are documented in [ASSET_LICENSES.md](ASSET_LICENSES.md).
 
 - **Team Builder:** choose 3, rearrange, save unique teams and detect duplicates. Defaults to 6 available Brawlers.
 - **Duel Arena:** ordered slots, click selection, mouse drag swaps and keyboard/touch swap buttons. Explore the six orders of one team.
