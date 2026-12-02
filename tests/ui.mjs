@@ -8,7 +8,9 @@ await import('../brawl-math/app.mjs');
 const $=s=>w.document.querySelector(s),click=s=>{assert.ok($(s),s);$(s).dispatchEvent(new w.MouseEvent('click',{bubbles:true}));},text=()=>$('#app').textContent;
 function change(s,v){$(s).value=v;$(s).dispatchEvent(new w.Event('change'));}
 async function nav(page){w.location.hash=page;await new Promise(r=>setTimeout(r,15));}
-assert.ok(text().includes('Choose your arena'));
+assert.equal($('[data-warmup="0"]').getAttribute('href'), '#q1');
+assert.equal($('[data-warmup="2"]').getAttribute('href'), '#q3');
+assert.ok(!text().includes('Explore the practice arenas'));
 
 for (let q = 1; q <= 5; q++) {
   await nav('q'+q);
