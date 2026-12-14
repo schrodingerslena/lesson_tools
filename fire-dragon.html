@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-HK">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob: data:">
+<title>AI 詠火龍 • Panel Checker</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#faf5e9;color:#172944;font:16px/1.55 system-ui,sans-serif}
+main{width:min(850px,92%);margin:36px auto}
+header{background:radial-gradient(circle at 88% 20%,#ffcf88 0 32px,transparent 33px),linear-gradient(115deg,#11243d,#254665);border-radius:22px;padding:30px;color:white;position:relative;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+h1{font-size:clamp(24px,5vw,38px);margin:12px 0 0;position:relative}
+header b{color:#ffc078;letter-spacing:2px}
+header p{margin:0;font-size:19px}
+section{padding:22px;background:white;border-radius:18px;margin:16px 0}
+.drop{text-align:center;border:2px dashed #b7a78a;padding:26px 8px;border-radius:13px;background:#fffcf5}
+button,a{display:inline-block;font:inherit;font-weight:650;border:0;border-radius:10px;background:#b83622;color:white;cursor:pointer;padding:11px 17px;text-decoration:none}
+button:disabled{opacity:.45;cursor:default}
+button.alt{background:#eaf0f4;color:#183350}
+small,footer{display:block;color:#526078;font-size:14px}
+small{margin:8px 0}
+footer{text-align:center}
+.row,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row{border-bottom:1px solid #ddd;padding:14px 0}
+.row div{flex:1;min-width:140px;overflow-wrap:anywhere}
+img{width:72px;height:66px;object-fit:contain;background:#f2f3f3}
+.row button,.row a{font-size:14px;padding:6px 10px}
+.actions{margin-top:18px}
+#zip{background:#136552}
+[hidden]{display:none}
+#msg{color:#962918}
+strong{color:#116250}
+@media(max-width:600px){header{padding:20px;background:#172944}canvas{opacity:.23}section{padding:12px}.actions>*{width:100%}main{margin:16px auto}}
+</style>
+<main>
+<header><canvas width="1600" height="350"></canvas><b>AI 詠火龍</b><h1>展板檢查與調整</h1><p>Fire Dragon Panel Checker</p></header>
+<section>
+<b>長邊 ≥ 1920 px　短邊 ≥ 1080 px　每幅 ≤ 10 MB</b>
+<small>Long edge ≥ 1920 px · Short edge ≥ 1080 px · JPG / PNG · Portrait or landscape</small>
+<div class="drop">
+<input hidden type="file" id="files" multiple accept="image/jpeg,image/png,image/webp">
+<button id="pick">＋ 選擇圖片 / Choose images</button>
+<small>或拖放 1–5 幅圖到這裏 · Drop 1–5 images here<br>JPG · PNG · WebP → JPG</small>
+</div>
+<p id="msg" role="status"></p>
+<div id="list"></div>
+<div class="actions">
+<button id="run" disabled>檢查並調整 / Check &amp; Resize</button>
+<a id="zip" hidden download="FireDragon.zip">全部下載 / Download ZIP</a>
+<button id="clear" class="alt" disabled>清空 / Clear</button>
+</div>
+</section>
+<section>
+<b>只在本機處理 · Images stay on your device</b>
+<small>初中選 1 幅，高中選 5 幅。用 ↑ ↓ 排序後下載。保留原圖及提示詞。<br>Junior: 1 panel. Senior: 5 panels. Use ↑ ↓ to set the order. Keep your originals and prompts.</small>
+<small>等比例調整，不裁剪。透明背景轉白色。放大只增加像素，不會還原細節。請確認比賽接受放大圖。<br>Images keep their proportions. Transparent areas become white. Enlarging adds pixels, not detail. Check whether enlarged entries are accepted.</small>
+</section>
+<footer>Made by Ms Lena Cheng (powered by Codex)</footer>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const sky=document.querySelector('canvas').getContext('2d')
+for(let i=0;i<3000;i++){
+  const x=820+Math.random()*820
+  const y=235+65*Math.sin(x/84)+(Math.random()-.5)*(30+Math.random()*85)
+  sky.fillStyle='rgba(255,166,78,'+Math.random()*(x-820)/820+')'
+  sky.fillRect(x,y,3,3)
+}
+const items=[]
+let busy=false
+const limit=10000000
+const number=i=>String(i+1).padStart(2,'0')
+const size=bytes=>(bytes/1e6).toFixed(3)+' MB'
+function resetZip(){
+  if(el('zip').href) URL.revokeObjectURL(el('zip').href)
+  el('zip').removeAttribute('href')
+  el('zip').hidden=true
+}
+function remove(i){
+  const [item]=items.splice(i,1)
+  URL.revokeObjectURL(item.url)
+  if(item.output) URL.revokeObjectURL(item.output)
+}
+function render(){
+  resetZip()
+  el('list').replaceChildren()
+  el('pick').disabled=busy||items.length===5
+  el('run').disabled=busy||!items.length
+  el('clear').disabled=busy||!items.length
+  items.forEach((item,i)=>{
+    const row=document.createElement('div')
+    row.className='row'
+    row.innerHTML='<img alt=""><div><b></b><small></small><strong></strong></div>'
+    row.querySelector('img').src=item.url
+    row.querySelector('b').textContent=number(i)+' · '+item.file.name
+    row.querySelector('small').textContent=item.info
+    row.querySelector('strong').textContent=item.result||''
+    function button(label,action,disabled=false){
+      const b=document.createElement('button')
+      b.className='alt'
+      b.textContent=label
+      b.disabled=busy||disabled
+      b.onclick=()=>{action();el('msg').textContent='';render()}
+      row.append(b)
+    }
+    function swap(j){[items[i],items[j]]=[items[j],items[i]]}
+    button('↑',()=>swap(i-1),i===0)
+    button('↓',()=>swap(i+1),i===items.length-1)
+    button('移除 Remove',()=>remove(i))
+    if(item.output){
+      const link=document.createElement('a')
+      link.href=item.output
+      link.download=number(i)+'.jpg'
+      link.textContent='↓ JPG'
+      row.append(link)
+    }
+    el('list').append(row)
+  })
+  if(!busy&&items.length&&items.every(item=>item.blob)){
+    el('zip').href=URL.createObjectURL(archive(items))
+    el('zip').hidden=false
+  }
+}
+function add(files){
+  if(busy||!files.length)return
+  if(items.length+files.length>5){
+    el('msg').textContent='最多五幅，請重新選擇。 / Select up to five images.'
+    return
+  }
+  for(const file of files){
+    const url=URL.createObjectURL(file)
+    items.push({file,url,info:(file.type||'?')+' · '+size(file.size)})
+  }
+  el('msg').textContent=''
+  render()
+}
+el('pick').onclick=()=>el('files').click()
+el('files').onchange=e=>{add(e.target.files);e.target.value=''}
+document.ondragover=e=>e.preventDefault()
+document.ondrop=e=>{e.preventDefault();add(e.dataTransfer.files)}
+el('clear').onclick=()=>{
+  while(items.length)remove(0)
+  el('msg').textContent=''
+  render()
+}
+async function processImage(item){
+  const file=item.file
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error()
+  const img=new Image()
+  img.src=item.url
+  await img.decode()
+  const w=img.naturalWidth,h=img.naturalHeight
+  const scale=Math.max(1920/Math.max(w,h),1080/Math.min(w,h))
+  const ok=scale<=1&&file.size<=limit&&file.type!=='image/webp'
+  item.info=w+' × '+h+' · '+file.type+' · '+size(file.size)+(ok?' · 原檔達標 / Pass':' · 需調整 / Adjust')
+  let blob=file,width=w,height=h
+  if(!ok||file.type!=='image/jpeg'){
+    const factor=Math.max(scale,Math.min(1,4096/Math.max(w,h)))
+    width=Math.round(w*factor)
+    height=Math.round(h*factor)
+    if(width*height>16000000)throw Error()
+    const canvas=document.createElement('canvas')
+    canvas.width=width
+    canvas.height=height
+    const ctx=canvas.getContext('2d')
+    ctx.fillStyle='white'
+    ctx.fillRect(0,0,width,height)
+    ctx.imageSmoothingQuality='high'
+    ctx.drawImage(img,0,0,width,height)
+    for(const quality of [.95,.88,.78,.65,.5]){
+      blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality))
+      if(blob&&blob.size<=limit)break
+    }
+    canvas.width=0
+  }
+  if(!blob||blob.type!=='image/jpeg'||blob.size>limit||!blob.size)throw Error()
+  item.result='✓ JPG · '+width+' × '+height+' · '+size(blob.size)
+  item.output=URL.createObjectURL(blob)
+  item.blob=blob
+  item.crc=crc32(new Uint8Array(await blob.arrayBuffer()))
+}
+el('run').onclick=async()=>{
+  busy=true
+  render()
+  for(const [i,item] of items.entries()){
+    if(item.blob)continue
+    el('msg').textContent='處理中 / Processing '+(i+1)+' / '+items.length
+    try{await processImage(item)}
+    catch{item.result='無法處理，請移除並重選 / Remove and retry with another file'}
+  }
+  busy=false
+  el('msg').textContent=items.some(item=>!item.blob)?'請檢查下列圖片 / Check files below':''
+  render()
+}
+// Store JPEGs directly in a ZIP without a network dependency.
+function crc32(data){
+  let crc=-1
+  for(const byte of data){
+    crc^=byte
+    for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)
+  }
+  return (crc^-1)>>>0
+}
+function archive(entries){
+  const parts=[],directory=[]
+  let offset=0
+  function header(...fields){
+    const bytes=[]
+    for(const [value,length] of fields){
+      for(let i=0;i<length;i++)bytes.push(value>>>(8*i)&255)
+    }
+    return new Uint8Array(bytes)
+  }
+  entries.forEach(({blob,crc},i)=>{
+    const name=number(i)+'.jpg'
+    const common=[[20,2],[0,2],[0,2],[0,2],[33,2],[crc,4],[blob.size,4],[blob.size,4],[name.length,2],[0,2]]
+    parts.push(header([0x04034b50,4],...common),name,blob)
+    directory.push(header([0x02014b50,4],[20,2],...common,[0,2],[0,2],[0,2],[0,4],[offset,4]),name)
+    offset+=30+name.length+blob.size
+  })
+  const index=new Blob(directory)
+  const end=header([0x06054b50,4],[0,4],[entries.length,2],[entries.length,2],[index.size,4],[offset,4],[0,2])
+  return new Blob([...parts,index,end],{type:'application/zip'})
+}
+</script>
+</html>
